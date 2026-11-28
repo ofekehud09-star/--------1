@@ -7,19 +7,35 @@ permissions:
   contents: write
 jobs:
   sync:
-    if: ${{ secrets.PRODUCT_FEED_URL != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Download and normalize CSV feed
+      - name: Check feed configuration
+        id: config
         env:
           PRODUCT_FEED_URL: ${{ secrets.PRODUCT_FEED_URL }}
+        run: |
+          if [ -n "$PRODUCT_FEED_URL" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "No authorized feed configured; skipping."
+          fi
+      - name: Download and normalize CSV feed
+        if: steps.config.outputs.configured == 'true'
+        env:
+          PRODUCT_FEED_URL: ${{ secrets.PRODUCT_FEED_URL }}
+          PRODUCT_FEED_API_KEY: ${{ secrets.PRODUCT_FEED_API_KEY }}
         run: |
           python - <<'PY'
           import csv, json, os, urllib.request, io, re
           url = os.environ["PRODUCT_FEED_URL"]
-          req = urllib.request.Request(url, headers={"User-Agent":"DealioFeedBot/1.0"})
-          with urllib.request.urlopen(req, timeout=30) as r:
+          headers = {"User-Agent": "DealioFeedBot/1.0"}
+          key = os.environ.get("PRODUCT_FEED_API_KEY", "")
+          if key:
+              headers["X-API-Key"] = key
+          req = urllib.request.Request(url, headers=headers)
+          with urllib.request.urlopen(req, timeout=60) as r:
               raw = r.read().decode("utf-8-sig")
           rows = csv.DictReader(io.StringIO(raw))
           def pick(row, *keys):
@@ -29,16 +45,22 @@ jobs:
               return ""
           out=[]
           for row in rows:
-              title=pick(row,"title","name","product_name","שם מוצר")
-              price=pick(row,"price","sale_price","current_price","מחיר")
-              link=pick(row,"url","link","product_url","deep_link","קישור")
+              title=pick(row,"title","name","product_name")
+              price=pick(row,"sale_price","price","current_price")
+              link=pick(row,"clickwise_link","deep_link","url","link","product_url")
               try: price=float(re.sub(r"[^0-9.]", "", price))
               except: continue
               if not title or not link or not link.startswith(("https://","http://")) or price<=0: continue
-              old=pick(row,"old_price","original_price","regular_price","מחיר קודם")
+              availability=pick(row,"availability").lower()
+              if availability and availability not in ("in stock","instock","available","במלאי"):
+                  continue
+              old=pick(row,"price","old_price","original_price","regular_price")
               try: old=float(re.sub(r"[^0-9.]", "", old)) if old else None
               except: old=None
-              item={"title":title,"price":price,"url":link,"merchant":pick(row,"merchant","store","brand","חנות"),"category":pick(row,"category","product_type","קטגוריה"),"image":pick(row,"image","image_url","image_link","תמונה")}
+              item={"title":title,"price":price,"url":link,
+                    "merchant":pick(row,"seller_name","merchant","store","brand"),
+                    "category":pick(row,"product_type","category"),
+                    "image":pick(row,"image_link","image","image_url")}
               if old and old>price:
                   item["old_price"]=old
                   item["discount"]=round((old-price)/old*100,1)
@@ -48,6 +70,7 @@ jobs:
           print(f"Imported {len(out)} valid products")
           PY
       - name: Commit feed changes
+        if: steps.config.outputs.configured == 'true'
         run: |
           git config user.name "dealio-feed-bot"
           git config user.email "actions@users.noreply.github.com"
