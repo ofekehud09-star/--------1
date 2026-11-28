@@ -9,12 +9,12 @@
 4. לאחר ריצה מוצלחת, כתובת האתר תופיע ב-Settings → Pages.
 
 ## סנכרון פיד
-הקוד תומך בפיד CSV מורשה שמוגש דרך HTTPS, ומתעדכן אוטומטית כל 6 שעות.
+הקוד תומך בפיד CSV או JSON מורשה שמוגש דרך HTTPS, ומתעדכן אוטומטית כל 6 שעות. הוא שומר גם את מטבע המחיר ומציג אותו באתר לפי המטבע שמגיע מהספק.
 ב-GitHub: **Settings → Secrets and variables → Actions → New repository secret**:
 - `PRODUCT_FEED_URL` — כתובת ה-CSV המורשית.
 - `PRODUCT_FEED_API_KEY` — אופציונלי; מפתח API אם ספק הפיד דורש אותו בכותרת `X-API-Key`.
 
-הקוד מזהה בין היתר `title`, `sale_price`, `clickwise_link`, `image_link`, `availability` ו-`seller_name`. מוצרים שאינם זמינים מסוננים כאשר שדה זמינות קיים.
+הקוד מזהה בין היתר `title`, `sale_price`, `regular_price`, `price`, `currency`, `url` או `clickwise_link`, `image_link`, `availability` ו-`seller_name`. בפיד JSON הוא תומך גם במבנה `products` של Clickwise ובשם חנות שמגיע כאובייקט. מוצרים שאינם זמינים מסוננים כאשר שדה זמינות קיים.
 
 אין להכניס מפתחות או כתובות פיד פרטיות לקוד או לצ'אט. השתמשו רק בפיד שהתקבל בהרשאה ובהתאם לתנאי הספק. אין לגרד אתרי חנויות ללא הרשאה.
 
