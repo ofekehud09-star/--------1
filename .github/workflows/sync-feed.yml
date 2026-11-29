@@ -52,9 +52,22 @@ jobs:
               return ""
 
           def number(value):
+              if isinstance(value, (int, float)):
+                  return float(value)
+              text = str(value or "").strip()
+              if not text:
+                  return None
+              text = re.sub(r"[^0-9,.-]", "", text)
+              if "," in text and "." in text:
+                  if text.rfind(",") > text.rfind("."):
+                      text = text.replace(".", "").replace(",", ".")
+                  else:
+                      text = text.replace(",", "")
+              elif "," in text:
+                  tail = text.rsplit(",", 1)[-1]
+                  text = text.replace(",", ".") if len(tail) in (1, 2) else text.replace(",", "")
               try:
-                  cleaned = re.sub(r"[^0-9.]", "", str(value))
-                  return float(cleaned) if cleaned else None
+                  return float(text)
               except (TypeError, ValueError):
                   return None
 
@@ -84,7 +97,8 @@ jobs:
                   "merchant": str(merchant or "חנות"),
                   "category": str(first(row, "product_type", "category") or ""),
                   "image": str(first(row, "image_link", "image", "image_url") or ""),
-                  "updated_at": str(first(row, "updated_at", "last_updated") or "")
+                  "updated_at": str(first(row, "updated_at", "last_updated") or ""),
+                  "date": str(first(row, "updated_at", "last_updated") or "")
               }
               if old and old > price:
                   item["old_price"] = old
@@ -97,9 +111,14 @@ jobs:
               parsed = None
 
           if parsed is not None:
-              rows = parsed if isinstance(parsed, list) else parsed.get("products", parsed.get("items", parsed.get("data", [])))
-              if isinstance(rows, dict):
-                  rows = rows.get("products", [])
+              if isinstance(parsed, list):
+                  rows = parsed
+              elif isinstance(parsed, dict):
+                  rows = parsed.get("products", parsed.get("items", parsed.get("data", [])))
+                  if isinstance(rows, dict):
+                      rows = rows.get("products", [])
+              else:
+                  rows = []
           else:
               rows = list(csv.DictReader(io.StringIO(raw)))
 
@@ -110,6 +129,9 @@ jobs:
               if item and item["url"] not in seen:
                   products.append(item)
                   seen.add(item["url"])
+
+          if not products:
+              raise SystemExit("Feed returned no valid products; keeping the previous product list unchanged.")
 
           with open("data/products.json", "w", encoding="utf-8") as output:
               json.dump(products, output, ensure_ascii=False, indent=2)
